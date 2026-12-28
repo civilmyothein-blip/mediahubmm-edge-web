@@ -189,4 +189,18 @@ voice.appendChild(group);voice.value=group.firstChild.value;note.textContent='á€
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(boot,1200);});else setTimeout(boot,1200);
 })();
 </script>
+<script>
+(function(){
+var allowed=['video','script','voice','edit','cover','settings'];
+function openStudioTab(){
+var id=location.hash.slice(1);if(!allowed.includes(id))return;
+var nav=document.getElementById('mh-nav');if(!nav)return;
+var b=id==='voice'?Array.from(nav.querySelectorAll('button')).find(function(x){return x.textContent.includes('ðŸŽ™');}):nav.querySelector('[data-tab="'+id+'"]');
+if(b)b.click();
+}
+function start(){setTimeout(openStudioTab,1800);}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+window.addEventListener('hashchange',openStudioTab);
+})();
+</script>
 </body></html>

@@ -312,8 +312,17 @@ function showStudio(tab){
   gate.style.display="none";modal.classList.remove("on");
   document.getElementById("mhmLoading").classList.remove("on");
   if(user){bar.style.display="block";
-    bar.innerHTML="✅ "+((user.user_metadata&&user.user_metadata.username)||user.email.replace("@mediahubmm.local",""))+' <a id="mhmLogout">Logout</a>';
+    var uname=(user.user_metadata&&user.user_metadata.username)||user.email.replace("@mediahubmm.local","");
+    bar.innerHTML="✅ "+uname+' <a id="mhmLogout">Logout</a>';
     document.getElementById("mhmLogout").onclick=async function(){await sb.auth.signOut();location.reload();};
+    var nav=document.getElementById("mh-nav");
+    if(nav&&!document.getElementById("mhmLogoutBtn")){
+      var lb=document.createElement("button");lb.id="mhmLogoutBtn";lb.type="button";
+      lb.textContent="🚪 Logout ("+uname+")";
+      lb.style.cssText="background:linear-gradient(90deg,#ff9a3d,#ff4d7d);color:#fff;font-weight:800;border:none;border-radius:999px;padding:10px 18px;cursor:pointer";
+      lb.onclick=async function(){if(confirm("Logout လုပ်မလား?")){await sb.auth.signOut();location.reload();}};
+      nav.appendChild(lb);
+    }
   }
   setTimeout(function(){openTab(tab||"video");},60);
 }

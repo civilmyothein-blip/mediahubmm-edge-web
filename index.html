@@ -203,4 +203,173 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 window.addEventListener('hashchange',openStudioTab);
 })();
 </script>
+<!-- MediaHubMM login gate: landing + ID/password login + loading 100% -> Studio -->
+<style>
+#mhmGate{position:fixed;inset:0;z-index:99990;overflow-y:auto;font-family:'Pyidaungsu','Noto Sans Myanmar',system-ui,sans-serif;background:linear-gradient(180deg,#eef1fa,#e8ecf7);color:#17203a}
+#mhmGate .wrap{max-width:980px;margin:0 auto;padding:18px 14px 10px;box-sizing:border-box}
+#mhmGate *{box-sizing:border-box}#mhmGate a{text-decoration:none!important;cursor:pointer}
+#mhmGate .hero{background:radial-gradient(600px 300px at 85% 0%,rgba(147,51,234,.55),transparent),linear-gradient(120deg,#0a1230,#17265e 45%,#3b1470);border-radius:28px;padding:34px 20px 28px;text-align:center;color:#fff;box-shadow:0 18px 40px rgba(23,38,94,.35)}
+#mhmGate .logo-m{font-size:74px;font-weight:900;line-height:.95;background:linear-gradient(100deg,#2dd4bf 20%,#f5c542 65%,#d99a16);-webkit-background-clip:text;background-clip:text;color:transparent}
+#mhmGate .logo-t{color:#f5c542;font-weight:800;letter-spacing:3px;font-size:15px}
+#mhmGate .logo-t small{display:block;letter-spacing:6px;font-size:11px;color:#e7d9a8}
+#mhmGate h1{font-size:clamp(30px,6vw,42px);margin:16px 0 8px;font-weight:900}
+#mhmGate .hero p{font-size:clamp(15px,3.4vw,18px);line-height:1.75;margin:0 auto 14px}
+#mhmGate .chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-bottom:20px}
+#mhmGate .chips span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);padding:5px 13px;border-radius:999px;font-size:13.5px}
+#mhmGate .auth{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+#mhmGate .btn{display:inline-block;padding:14px 28px;border-radius:999px;font-weight:800;font-size:16.5px;border:none;cursor:pointer}
+#mhmGate .login{background:#fff;color:#17203a!important}
+#mhmGate .reg{background:linear-gradient(90deg,#ff9a3d,#ff4d7d);color:#fff!important}
+#mhmGate .note{font-size:13px;opacity:.88;margin-top:15px;line-height:1.7}
+#mhmGate .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:16px 0}
+@media(min-width:900px){#mhmGate .grid{grid-template-columns:repeat(3,1fr)}}
+#mhmGate .card{border-radius:22px;padding:26px 12px 22px;text-align:center;color:#17203a!important;box-shadow:0 8px 22px rgba(80,90,140,.13);display:block}
+#mhmGate .ic{font-size:56px;line-height:1.15}
+#mhmGate .card b{display:block;font-size:21px;margin:10px 0 5px}
+#mhmGate .card span{font-size:14.5px;color:#4a5578;line-height:1.65;display:block}
+#mhmGate .c1{background:linear-gradient(160deg,#eef2ff,#dbe4ff)}#mhmGate .c2{background:linear-gradient(160deg,#fff8e6,#fdeecb)}
+#mhmGate .c3{background:linear-gradient(160deg,#f6efff,#e9dcff)}#mhmGate .c4{background:linear-gradient(160deg,#e9fbf3,#d2f3e2)}
+#mhmGate .c5{background:linear-gradient(160deg,#fff0f0,#ffdede)}#mhmGate .c6{background:linear-gradient(160deg,#eef4fb,#dcebf8)}
+#mhmGate .how{background:#fff;border-radius:22px;padding:20px 22px;box-shadow:0 8px 22px rgba(80,90,140,.12);line-height:1.95;font-size:15.5px}
+#mhmGate .how h2{margin:0 0 8px;font-size:20px}
+#mhmGate .foot{text-align:center;color:#6b7699;font-size:13px;padding:16px 0 6px;line-height:1.75}
+#mhmModal{display:none;position:fixed;inset:0;background:rgba(10,18,48,.65);z-index:99999;align-items:center;justify-content:center;padding:18px;font-family:'Pyidaungsu','Noto Sans Myanmar',system-ui,sans-serif}
+#mhmModal.on{display:flex}
+#mhmModal .mbox{background:#fff;border-radius:24px;padding:28px 22px;max-width:420px;width:100%;text-align:center;box-sizing:border-box}
+#mhmModal input{width:100%;padding:13px;border:1px solid #ccd;border-radius:12px;margin:6px 0;font-size:16px;box-sizing:border-box}
+#mhmModal .mclose{margin-top:14px;background:none;border:none;color:#6b7699;font-size:15px;cursor:pointer}
+#mhmLoading{display:none;position:fixed;inset:0;z-index:999999;background:radial-gradient(620px 340px at 88% -10%,rgba(147,51,234,.55),transparent 60%),linear-gradient(130deg,#0a1230,#17265e 50%,#3b1470);color:#fff;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:'Pyidaungsu','Noto Sans Myanmar',system-ui,sans-serif}
+#mhmLoading.on{display:flex}
+#mhmLoading .lbox{width:100%;max-width:440px}
+#mhmLoading .logo-m{font-size:74px;font-weight:900;line-height:.95;background:linear-gradient(100deg,#2dd4bf 20%,#f5c542 65%,#d99a16);-webkit-background-clip:text;background-clip:text;color:transparent}
+#mhmLoading .logo-t{color:#f5c542;font-weight:800;letter-spacing:3px;font-size:15px}
+#mhmLoading .logo-t small{display:block;letter-spacing:6px;font-size:11px;color:#e7d9a8}
+#mhmLoading .barwrap{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);border-radius:999px;height:22px;overflow:hidden;margin-top:22px}
+#mhmLoading .bar{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#2dd4bf,#f5c542,#ff4d7d);transition:width .15s ease}
+#mhmLoading .pct{font-size:34px;font-weight:900;margin-top:14px}
+#mhmUserBar{position:fixed;top:10px;right:12px;z-index:99980;background:rgba(10,18,48,.85);color:#fff;border-radius:999px;padding:7px 16px;font:600 14px system-ui,sans-serif;display:none}
+#mhmUserBar a{color:#ffd54f;font-weight:800;cursor:pointer}
+</style>
+<div id="mhmGate"><div class="wrap">
+<div class="hero">
+<div class="logo-m">M</div>
+<div class="logo-t">MEDIA HUB<small>MYANMAR</small></div>
+<h1>MediaHubMM Studio</h1>
+<p>Movie Recap ကို မြန်မာအသံ + မြန်မာစာတန်းနဲ့ အလွယ်တကူ ဖန်တီးပါ။</p>
+<div class="chips"><span>Video ထည့်</span><span>စာသားထုတ်</span><span>မြန်မာပြန်</span><span>အသံထုတ်</span><span>Edit</span><span>Export</span></div>
+<div class="auth">
+<a class="btn login" id="mhmBtnLogin">🔑 Login ဝင်မယ်</a>
+<a class="btn reg" id="mhmBtnRegister">👤 Register အကောင့်ဖွင့်မယ်</a>
+</div>
+<div class="note">အကောင့်ရှိရင် ကိုယ့် API Key / Setting တွေ ကိုယ့်အကောင့်နဲ့ သိမ်းထားနိုင်ပါတယ်။</div>
+</div>
+<div class="grid">
+<a class="card c1" data-tab="video"><div class="ic">🎬</div><b>Video</b><span>Video ထည့်မယ်<br/>History / ဖျက်မယ်</span></a>
+<a class="card c2" data-tab="script"><div class="ic">📝</div><b>စာသား</b><span>စာသားထုတ်<br/>+ မြန်မာစာတန်းထိုး</span></a>
+<a class="card c3" data-tab="voice"><div class="ic">🎙️</div><b>အသံ</b><span>မြန်မာအသံ ထုတ်မယ်</span></a>
+<a class="card c4" data-tab="cover"><div class="ic">🖼️</div><b>မျက်နှာဖုံး</b><span>Cover ပုံ လုပ်မယ်</span></a>
+<a class="card c5" data-tab="edit"><div class="ic">✂️</div><b>Edit / Export</b><span>Preview / Cut • Render ထုတ်မယ်</span></a>
+<a class="card c6" data-tab="settings"><div class="ic">⚙️</div><b>Settings</b><span>အကောင့် API key • Engine setting</span></a>
+</div>
+<div class="how"><h2>💡 ဘယ်လိုသုံးရမလဲ?</h2>
+1️⃣ အရင်ဦးစွာ <b>Register</b> နှိပ်ပြီး အကောင့်ဖွင့်ပါ (ရှိပြီးရင် Login ဝင်ပါ)<br/>
+2️⃣ လုပ်ချင်တဲ့ <b>icon</b> ကို နှိပ်ပါ — Studio ရဲ့ သက်ဆိုင်ရာ Tab ကို ရောက်သွားပါမယ်<br/>
+3️⃣ Login အောင်မြင်ရင် Loading 100% ပြပြီး Studio ထဲ တန်းဝင်ပါမယ်
+</div>
+<div class="foot">Media Hub Myanmar · Movie Recap Studio</div>
+</div></div>
+<div id="mhmModal"><div class="mbox"><div style="font-size:52px">🔐</div><h2 id="mhmAuthTitle">အကောင့် ဝင်ပါ</h2>
+<p>ကိုယ်ကြိုက်တဲ့ <b>ID (Username)</b> + <b>Password</b> နဲ့ ဝင်ပါ။<br/>Email မလိုပါ။</p>
+<input id="mhmAuthId" type="text" autocomplete="username" placeholder="ID / Username (ဥပမာ myo123)"/>
+<input id="mhmAuthPass" type="password" autocomplete="current-password" placeholder="Password (အနည်းဆုံး ၆ လုံး)"/>
+<div id="mhmAuthErr" style="color:#c62828;min-height:22px;font-size:14px"></div>
+<button id="mhmAuthSubmit" class="btn reg" style="width:100%;padding:14px 28px;border-radius:999px;font-weight:800;font-size:16.5px;border:none;cursor:pointer;background:linear-gradient(90deg,#ff9a3d,#ff4d7d);color:#fff">Login</button>
+<button class="mclose" id="mhmAuthToggle">အကောင့်မရှိဘူး? Register လုပ်မယ်</button><br/>
+<button class="mclose" id="mhmAuthClose">✕ ပိတ်မယ်</button></div></div>
+<div id="mhmLoading"><div class="lbox"><div class="logo-m">M</div><div class="logo-t">MEDIA HUB<small>MYANMAR</small></div>
+<h2>MediaHubMM Studio</h2><p>✅ Login အောင်မြင်ပါပြီ<br/>Studio ကို ဖွင့်နေပါတယ်…</p>
+<div class="barwrap"><div class="bar" id="mhmLoadBar"></div></div>
+<div class="pct" id="mhmLoadPct">0%</div></div></div>
+<div id="mhmUserBar"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+var SUPABASE_URL="https://xbuzlyascmpwcmhgizfe.supabase.co";
+var SUPABASE_KEY="sb_publishable_E6Rw1nu1WGyDAMyigCX-vQ_bngPozG6";
+var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+var mode="login",pendingTab="video",user=null;
+var gate=document.getElementById("mhmGate"),modal=document.getElementById("mhmModal"),bar=document.getElementById("mhmUserBar");
+function openTab(tab){
+  var nav=document.getElementById("mh-nav");if(!nav)return;
+  var b=tab==="voice"?Array.from(nav.querySelectorAll("button")).find(function(x){return x.textContent.includes("🎙");})
+                     :nav.querySelector('[data-tab="'+tab+'"]');
+  if(b)b.click();
+}
+function showStudio(tab){
+  gate.style.display="none";modal.classList.remove("on");
+  document.getElementById("mhmLoading").classList.remove("on");
+  if(user){bar.style.display="block";
+    bar.innerHTML="✅ "+((user.user_metadata&&user.user_metadata.username)||user.email.replace("@mediahubmm.local",""))+' <a id="mhmLogout">Logout</a>';
+    document.getElementById("mhmLogout").onclick=async function(){await sb.auth.signOut();location.reload();};
+  }
+  setTimeout(function(){openTab(tab||"video");},60);
+}
+function enterWithLoading(tab){
+  modal.classList.remove("on");
+  var L=document.getElementById("mhmLoading");L.classList.add("on");
+  var pct=0;
+  var tick=setInterval(function(){
+    pct=Math.min(100,pct+Math.ceil(Math.random()*14)+6);
+    document.getElementById("mhmLoadBar").style.width=pct+"%";
+    document.getElementById("mhmLoadPct").textContent=pct+"%";
+    if(pct>=100){clearInterval(tick);setTimeout(function(){showStudio(tab);},250);}
+  },110);
+}
+function openAuth(m,tab){
+  mode=m;pendingTab=tab||"video";
+  document.getElementById("mhmAuthTitle").textContent=m==="login"?"🔑 Login ဝင်ပါ":"👤 Register အကောင့်ဖွင့်ပါ";
+  document.getElementById("mhmAuthSubmit").textContent=m==="login"?"Login ဝင်မယ်":"Register လုပ်မယ်";
+  document.getElementById("mhmAuthToggle").textContent=m==="login"?"အကောင့်မရှိဘူး? Register လုပ်မယ်":"အကောင့်ရှိပြီ? Login ဝင်မယ်";
+  document.getElementById("mhmAuthErr").textContent="";
+  modal.classList.add("on");
+}
+document.getElementById("mhmBtnLogin").onclick=function(){user?enterWithLoading("video"):openAuth("login","video");};
+document.getElementById("mhmBtnRegister").onclick=function(){user?enterWithLoading("video"):openAuth("register","video");};
+document.getElementById("mhmAuthToggle").onclick=function(){openAuth(mode==="login"?"register":"login",pendingTab);};
+document.getElementById("mhmAuthClose").onclick=function(){modal.classList.remove("on");};
+gate.querySelectorAll(".card").forEach(function(a){
+  a.onclick=function(){var t=a.dataset.tab;user?enterWithLoading(t):openAuth("login",t);};
+});
+document.getElementById("mhmAuthSubmit").onclick=async function(){
+  var username=document.getElementById("mhmAuthId").value.trim().toLowerCase();
+  var pass=document.getElementById("mhmAuthPass").value;
+  var err=document.getElementById("mhmAuthErr");
+  if(username.indexOf("@")===-1&&!/^[a-z0-9._-]{3,30}$/.test(username)){err.textContent="❌ ID ကို English စာလုံး/ဂဏန်း ၃–၃၀ လုံး ပေးပါ (ဥပမာ myo123)";return;}
+  if(pass.length<6){err.textContent="❌ Password အနည်းဆုံး ၆ လုံး ပေးပါ";return;}
+  var email=username.indexOf("@")>-1?username:username+"@mediahubmm.local";
+  err.textContent="ခဏစောင့်ပါ...";
+  var res=mode==="login"?await sb.auth.signInWithPassword({email:email,password:pass})
+                        :await sb.auth.signUp({email:email,password:pass,options:{data:{username:username}}});
+  if(res.error){
+    var m=res.error.message||"";
+    err.textContent=/already|registered|exists/i.test(m)?"❌ ဒီ ID သုံးပြီးသားပါ၊ တခြား ID ပေးပါ သို့မဟုတ် Login ဝင်ပါ"
+      :/invalid|credentials/i.test(m)?"❌ ID သို့မဟုတ် Password မှားနေပါတယ်"
+      :"❌ "+m;return;
+  }
+  if(mode==="register"&&!res.data.session){
+    var loginTry=await sb.auth.signInWithPassword({email:email,password:pass});
+    if(loginTry.error){err.textContent="⚠️ အကောင့်ဖွင့်ပြီးပေမယ့် Login ဝင်မရသေးပါ၊ ခဏနေမှ ထပ်စမ်းပါ";return;}
+  }
+  var s=await sb.auth.getSession();user=s.data.session?s.data.session.user:null;
+  try{if(user){var q=await sb.from("profiles").select("is_banned").eq("id",user.id).maybeSingle();
+    if(q.data&&q.data.is_banned){await sb.auth.signOut();user=null;err.textContent="⛔ ဒီအကောင့်ကို ပိတ်ထားပါတယ်";return;}}}catch(e){}
+  enterWithLoading(pendingTab);
+};
+sb.auth.getSession().then(function(r){
+  user=r.data.session?r.data.session.user:null;
+  if(user)showStudio((location.hash||"#video").slice(1));
+});
+})();
+</script>
+
 </body></html>

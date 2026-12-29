@@ -264,7 +264,7 @@ window.addEventListener('hashchange',openStudioTab);
 <a class="btn login" id="mhmBtnLogin">🔑 Login ဝင်မယ်</a>
 <a class="btn reg" id="mhmBtnRegister">👤 Register အကောင့်ဖွင့်မယ်</a>
 </div>
-<div class="note">အကောင့်ရှိရင် ကိုယ့် API Key / Setting တွေ ကိုယ့်အကောင့်နဲ့ သိမ်းထားနိုင်ပါတယ်။</div>
+<div class="note" id="mhmGateUser"></div><div class="note">အကောင့်ရှိရင် ကိုယ့် API Key / Setting တွေ ကိုယ့်အကောင့်နဲ့ သိမ်းထားနိုင်ပါတယ်။</div>
 </div>
 <div class="grid">
 <a class="card c1" data-tab="video"><div class="ic">🎬</div><b>Video</b><span>Video ထည့်မယ်<br/>History / ဖျက်မယ်</span></a>
@@ -375,12 +375,30 @@ document.getElementById("mhmAuthSubmit").onclick=async function(){
   var s=await sb.auth.getSession();user=s.data.session?s.data.session.user:null;
   try{if(user){var q=await sb.from("profiles").select("is_banned").eq("id",user.id).maybeSingle();
     if(q.data&&q.data.is_banned){await sb.auth.signOut();user=null;err.textContent="⛔ ဒီအကောင့်ကို ပိတ်ထားပါတယ်";return;}}}catch(e){}
-  enterWithLoading(pendingTab);
+  modal.classList.remove("on");renderGateUser();
+  document.getElementById("mhmGateUser").scrollIntoView({behavior:"smooth",block:"center"});
 };
+function renderGateUser(){
+  var gu=document.getElementById("mhmGateUser");
+  var bl=document.getElementById("mhmBtnLogin"),br=document.getElementById("mhmBtnRegister");
+  if(user){
+    var uname=(user.user_metadata&&user.user_metadata.username)||user.email.replace("@mediahubmm.local","");
+    gu.innerHTML="✅ Login ဝင်ပြီးပါပြီ — <b>"+uname+"</b> · လုပ်ချင်တဲ့ icon ကို နှိပ်ပါ";
+    bl.textContent="▶ Studio ဝင်မယ် ("+uname+")";
+    br.textContent="🚪 Logout";
+    br.onclick=async function(){if(confirm("Logout လုပ်မလား?")){await sb.auth.signOut();location.reload();}};
+  }else{
+    gu.textContent="";
+    bl.textContent="🔑 Login ဝင်မယ်";
+    br.textContent="👤 Register အကောင့်ဖွင့်မယ်";
+    br.onclick=function(){openAuth("register","video");};
+  }
+}
 sb.auth.getSession().then(function(r){
   user=r.data.session?r.data.session.user:null;
-  if(user)showStudio((location.hash||"#video").slice(1));
+  renderGateUser();
 });
+sb.auth.onAuthStateChange(function(_e,session){user=session?session.user:null;renderGateUser();});
 })();
 </script>
 

@@ -59,8 +59,10 @@ def do_translate(items, context):
                     {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=25)
                 break
             except urllib.error.HTTPError as e:
-                if e.code != 404:
+                if e.code not in (404, 429, 500, 503):
                     raise
+            except (TimeoutError, urllib.error.URLError):
+                continue
         if data is None:
             raise urllib.error.HTTPError("", 404, "no gemini model", None, None)
         raw = "".join(part.get("text", "") for part in

@@ -46,8 +46,8 @@ def do_translate(items, context):
         + "\nItems to translate: " + json.dumps(items, ensure_ascii=False))
     provider = translate_provider()
     if provider == "gemini":
-        models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite"),
-                  "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-flash-latest"]
+        models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+                  "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-flash-lite-latest"]
         data = None
         last_err = None
         for model in dict.fromkeys(models):

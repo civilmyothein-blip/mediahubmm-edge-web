@@ -46,13 +46,23 @@ def do_translate(items, context):
         + "\nItems to translate: " + json.dumps(items, ensure_ascii=False))
     provider = translate_provider()
     if provider == "gemini":
-        model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-        data = upstream_json(
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            + urllib.request.quote(model) + ":generateContent",
-            {"contents": [{"role": "user", "parts": [{"text": full}]}],
-             "generationConfig": {"temperature": 0.3, "responseMimeType": "application/json"}},
-            {"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+        models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+                  "gemini-flash-latest", "gemini-2.0-flash", "gemini-1.5-flash"]
+        data = None
+        for model in dict.fromkeys(models):
+            try:
+                data = upstream_json(
+                    "https://generativelanguage.googleapis.com/v1beta/models/"
+                    + urllib.request.quote(model) + ":generateContent",
+                    {"contents": [{"role": "user", "parts": [{"text": full}]}],
+                     "generationConfig": {"temperature": 0.3, "responseMimeType": "application/json"}},
+                    {"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+                break
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+        if data is None:
+            raise urllib.error.HTTPError("", 404, "no gemini model", None, None)
         raw = "".join(part.get("text", "") for part in
             ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
     elif provider == "groq":

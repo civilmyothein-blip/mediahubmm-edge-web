@@ -46,8 +46,8 @@ def do_translate(items, context):
         + "\nItems to translate: " + json.dumps(items, ensure_ascii=False))
     provider = translate_provider()
     if provider == "gemini":
-        models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
-                  "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"]
+        models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+                  "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-flash-latest"]
         data = None
         last_err = None
         for model in dict.fromkeys(models):
@@ -57,7 +57,7 @@ def do_translate(items, context):
                     + urllib.request.quote(model) + ":generateContent",
                     {"contents": [{"role": "user", "parts": [{"text": full}]}],
                      "generationConfig": {"temperature": 0.3}},
-                    {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=25)
+                    {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=50)
                 break
             except urllib.error.HTTPError as e:
                 last_err = e

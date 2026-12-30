@@ -32,10 +32,10 @@ def translate_provider():
     return "none"
 
 
-def upstream_json(url, payload, headers):
+def upstream_json(url, payload, headers, timeout=55):
     req = urllib.request.Request(url, data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", **headers}, method="POST")
-    with urllib.request.urlopen(req, timeout=55) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
 
 
@@ -56,7 +56,7 @@ def do_translate(items, context):
                     + urllib.request.quote(model) + ":generateContent",
                     {"contents": [{"role": "user", "parts": [{"text": full}]}],
                      "generationConfig": {"temperature": 0.3, "responseMimeType": "application/json"}},
-                    {"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+                    {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=25)
                 break
             except urllib.error.HTTPError as e:
                 if e.code != 404:
@@ -141,8 +141,8 @@ class Handler(BaseHTTPRequestHandler):
             except urllib.error.HTTPError as e:
                 self.send_json(502, {"error": f"AI service error ({e.code})။ ခဏနေမှ ထပ်ကြိုးစားပါ။"})
                 return
-            except Exception:
-                self.send_json(502, {"error": "AI service ချိတ်ဆက်မရပါ။ ခဏနေမှ ထပ်ကြိုးစားပါ။"})
+            except Exception as e:
+                self.send_json(502, {"error": f"AI service ချိတ်ဆက်မရပါ ({type(e).__name__})။ ခဏနေမှ ထပ်ကြိုးစားပါ။"})
                 return
             self.send_json(200, {"texts": texts})
             return

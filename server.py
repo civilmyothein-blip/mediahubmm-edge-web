@@ -49,6 +49,7 @@ def do_translate(items, context):
         models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
                   "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"]
         data = None
+        last_err = None
         for model in dict.fromkeys(models):
             try:
                 data = upstream_json(
@@ -59,11 +60,14 @@ def do_translate(items, context):
                     {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=25)
                 break
             except urllib.error.HTTPError as e:
+                last_err = e
                 if e.code not in (404, 429, 500, 503):
                     raise
             except (TimeoutError, urllib.error.URLError):
                 continue
         if data is None:
+            if last_err is not None:
+                raise last_err
             raise urllib.error.HTTPError("", 404, "no gemini model", None, None)
         raw = "".join(part.get("text", "") for part in
             ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
@@ -156,7 +160,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 texts = do_translate(items, context)
             except urllib.error.HTTPError as e:
-                self.send_json(502, {"error": f"AI service error ({e.code})။ ခဏနေမှ ထပ်ကြိုးစားပါ။"})
+                detail = ""
+                try:
+                    detail = json.loads(e.read().decode()).get("error", {}).get("message", "")[:200]
+                except Exception:
+                    pass
+                self.send_json(502, {"error": f"AI service error ({e.code}) {detail}"})
                 return
             except Exception as e:
                 self.send_json(502, {"error": f"AI service ချိတ်ဆက်မရပါ ({type(e).__name__})။ ခဏနေမှ ထပ်ကြိုးစားပါ။"})

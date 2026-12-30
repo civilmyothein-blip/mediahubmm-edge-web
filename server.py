@@ -55,7 +55,7 @@ def do_translate(items, context):
                     "https://generativelanguage.googleapis.com/v1beta/models/"
                     + urllib.request.quote(model) + ":generateContent",
                     {"contents": [{"role": "user", "parts": [{"text": full}]}],
-                     "generationConfig": {"temperature": 0.3, "responseMimeType": "application/json"}},
+                     "generationConfig": {"temperature": 0.3}},
                     {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=25)
                 break
             except urllib.error.HTTPError as e:

@@ -89,6 +89,77 @@ def do_translate(items, context):
     return texts
 
 
+LANG_NAMES = {"zh": "Chinese (Mandarin)", "yue": "Cantonese", "ko": "Korean",
+              "en": "English", "ja": "Japanese", "th": "Thai", "hi": "Hindi",
+              "ta": "Tamil", "te": "Telugu", "id": "Indonesian", "fil": "Filipino",
+              "my": "Burmese"}
+AUDIO_MIMES = {"audio/wav", "audio/x-wav", "audio/mp3", "audio/mpeg", "audio/aiff",
+               "audio/aac", "audio/ogg", "audio/flac", "audio/mp4", "audio/m4a",
+               "audio/x-m4a"}
+
+
+def do_transcribe(audio_b64, mime_type, language, start_offset):
+    lang_name = LANG_NAMES.get(language, "Chinese (Mandarin)")
+    prompt = (
+        "Transcribe the spoken dialogue in this audio. The spoken language is "
+        + lang_name + ". Transcribe in the original language only; do not translate. "
+        "Split into short dialogue segments, one speaker turn or sentence per segment. "
+        "Give accurate start and end timestamps in seconds relative to the start of "
+        "this audio clip. Skip music, sound effects and silence. "
+        'Return ONLY a JSON object {"segments":[{"start":0.0,"end":2.5,"text":"..."}]} '
+        "with no markdown and no explanation. If there is no speech, return "
+        '{"segments":[]}.')
+    # Gemini inline audio accepts audio/aac for AAC-in-MP4 (m4a) data.
+    mime = "audio/aac" if mime_type in ("audio/mp4", "audio/m4a", "audio/x-m4a") else mime_type
+    models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+              "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-flash-latest"]
+    data = None
+    last_err = None
+    for model in dict.fromkeys(models):
+        try:
+            data = upstream_json(
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                + urllib.request.quote(model) + ":generateContent",
+                {"contents": [{"role": "user", "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": mime, "data": audio_b64}}]}],
+                 "generationConfig": {"temperature": 0.1}},
+                {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=90)
+            break
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code not in (404, 429, 500, 503):
+                raise
+        except (TimeoutError, urllib.error.URLError):
+            continue
+    if data is None:
+        if last_err is not None:
+            raise last_err
+        raise urllib.error.HTTPError("", 404, "no gemini model", None, None)
+    raw = "".join(part.get("text", "") for part in
+        ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+    raw = raw.strip()
+    parsed = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
+    segments = parsed.get("segments")
+    if not isinstance(segments, list):
+        raise ValueError("segments missing")
+    out = []
+    for seg in segments:
+        if not isinstance(seg, dict):
+            continue
+        text = str(seg.get("text", "")).strip()
+        try:
+            start = float(seg.get("start", 0)) + start_offset
+            end = float(seg.get("end", 0)) + start_offset
+        except (TypeError, ValueError):
+            continue
+        if not text or end <= start:
+            continue
+        out.append({"start": round(start, 2), "end": round(end, 2), "text": text})
+    out.sort(key=lambda x: x["start"])
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_body(self, status, content_type, body):
         self.send_response(status)
@@ -126,7 +197,8 @@ class Handler(BaseHTTPRequestHandler):
         elif urlparse(self.path).path == "/api/health":
             provider = translate_provider()
             self.send_json(200, {"ok": True, "translate": provider != "none",
-                "provider": provider})
+                "provider": provider,
+                "transcribe": bool(os.environ.get("GEMINI_API_KEY"))})
         elif urlparse(self.path).path in ("/", "/index.html"):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -139,6 +211,42 @@ class Handler(BaseHTTPRequestHandler):
             self.send_body(404, "text/plain", b"Not found")
 
     def do_POST(self):
+        if urlparse(self.path).path == "/api/transcribe":
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 16_000_000:
+                    raise ValueError("size")
+                data = json.loads(self.rfile.read(size))
+                audio_b64 = data.get("audio_base64")
+                mime_type = str(data.get("mime_type") or "audio/aac").lower()
+                language = str(data.get("language") or "zh").lower()
+                start_offset = float(data.get("start_offset") or 0)
+                if (not isinstance(audio_b64, str) or not audio_b64
+                        or len(audio_b64) > 15_000_000
+                        or mime_type not in AUDIO_MIMES
+                        or not 0 <= start_offset <= 86400):
+                    raise ValueError("audio")
+            except (ValueError, TypeError, KeyError):
+                self.send_json(400, {"error": "ပို့လိုက်တဲ့ audio မမှန်ပါ (အရွယ်အစား 15MB ထက် မကြီးရပါ)။"})
+                return
+            if not os.environ.get("GEMINI_API_KEY"):
+                self.send_json(503, {"error": "Server မှာ API key မထည့်ရသေးပါ"})
+                return
+            try:
+                segments = do_transcribe(audio_b64, mime_type, language, start_offset)
+            except urllib.error.HTTPError as e:
+                detail = ""
+                try:
+                    detail = json.loads(e.read().decode()).get("error", {}).get("message", "")[:200]
+                except Exception:
+                    pass
+                self.send_json(502, {"error": f"AI service error ({e.code}) {detail}"})
+                return
+            except Exception as e:
+                self.send_json(502, {"error": f"AI service ချိတ်ဆက်မရပါ ({type(e).__name__})။ ခဏနေမှ ထပ်ကြိုးစားပါ။"})
+                return
+            self.send_json(200, {"segments": segments})
+            return
         if urlparse(self.path).path == "/api/translate":
             try:
                 size = int(self.headers.get("Content-Length", "0"))

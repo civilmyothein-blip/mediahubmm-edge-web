@@ -1,6 +1,13 @@
 import asyncio
+import base64
 import json
 import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import uuid
 import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -99,10 +106,14 @@ AUDIO_MIMES = {"audio/wav", "audio/x-wav", "audio/mp3", "audio/mpeg", "audio/aif
 
 
 def do_transcribe(audio_b64, mime_type, language, start_offset):
-    lang_name = LANG_NAMES.get(language, "Chinese (Mandarin)")
+    if language == "auto":
+        lang_sentence = "Detect the spoken language automatically. "
+    else:
+        lang_sentence = ("The spoken language is "
+            + LANG_NAMES.get(language, "Chinese (Mandarin)") + ". ")
     prompt = (
-        "Transcribe the spoken dialogue in this audio. The spoken language is "
-        + lang_name + ". Transcribe in the original language only; do not translate. "
+        "Transcribe the spoken dialogue in this audio. " + lang_sentence
+        + "Transcribe in the original language only; do not translate. "
         "Split into short dialogue segments, one speaker turn or sentence per segment. "
         "Give accurate start and end timestamps in seconds relative to the start of "
         "this audio clip. Skip music, sound effects and silence. "
@@ -160,6 +171,159 @@ def do_transcribe(audio_b64, mime_type, language, start_offset):
     return out
 
 
+
+# ---- Telegram bot: link -> original SRT + Myanmar SRT ----
+URL_RE = re.compile(r"https?://[^\s<>\"']+")
+TG_MAX_DURATION = 20 * 60
+TG_MAX_AUDIO = 14_000_000
+EXT_MIME = {".m4a": "audio/aac", ".mp3": "audio/mp3", ".aac": "audio/aac",
+            ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac",
+            ".mp4": "video/mp4", ".webm": "audio/ogg"}
+
+
+def tg_api(method, payload=None, files=None, timeout=60):
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    if files:
+        boundary = "----mhm" + uuid.uuid4().hex
+        body = b""
+        for k, v in (payload or {}).items():
+            body += (f"--{boundary}\r\nContent-Disposition: form-data; "
+                     f'name="{k}"\r\n\r\n{v}\r\n').encode()
+        for k, (fname, data) in files.items():
+            body += (f"--{boundary}\r\nContent-Disposition: form-data; "
+                     f'name="{k}"; filename="{fname}"\r\n'
+                     "Content-Type: application/octet-stream\r\n\r\n").encode()
+            body += data + b"\r\n"
+        body += f"--{boundary}--\r\n".encode()
+        req = urllib.request.Request(url, data=body, method="POST", headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    else:
+        req = urllib.request.Request(url, data=json.dumps(payload or {}).encode(),
+            method="POST", headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
+def tg_send(chat_id, text):
+    try:
+        tg_api("sendMessage", {"chat_id": chat_id, "text": text})
+    except Exception:
+        pass
+
+
+def srt_time(sec):
+    ms = int(round(max(0.0, float(sec)) * 1000))
+    h, ms = divmod(ms, 3600000); m, ms = divmod(ms, 60000); sec_, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{sec_:02d},{ms:03d}"
+
+
+def make_srt(segments, texts=None):
+    lines = []
+    for i, seg in enumerate(segments, 1):
+        text = texts[i - 1] if texts else seg["text"]
+        lines.append(f"{i}\n{srt_time(seg['start'])} --> {srt_time(seg['end'])}\n{text}\n")
+    return "\n".join(lines)
+
+
+def download_audio(url, workdir):
+    try:
+        import yt_dlp
+    except ImportError:
+        raise RuntimeError("yt-dlp မရှိပါ (server setup လိုသည်)")
+    opts = {"quiet": True, "no_warnings": True, "noplaylist": True,
+            "format": "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio[acodec^=mp4a]/best[ext=mp4]/bestaudio/best",
+            "outtmpl": os.path.join(workdir, "audio.%(ext)s"),
+            "max_filesize": 60_000_000, "socket_timeout": 30, "retries": 2}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+        duration = info.get("duration") or 0
+        if duration and duration > TG_MAX_DURATION:
+            raise RuntimeError("Video က ၂၀ မိနစ်ထက် ရှည်နေပါတယ်။ တိုတဲ့ video ပို့ပေးပါ။")
+        ydl.download([url])
+    files = [os.path.join(workdir, f) for f in os.listdir(workdir)
+             if os.path.splitext(f)[1].lower() in EXT_MIME]
+    if not files:
+        raise RuntimeError("Audio ထုတ်မရပါ။ တခြား link စမ်းကြည့်ပါ။")
+    return max(files, key=os.path.getsize), (info.get("title") or "video")
+
+
+def transcribe_file(path):
+    size = os.path.getsize(path)
+    mime = EXT_MIME.get(os.path.splitext(path)[1].lower(), "audio/aac")
+    if size <= TG_MAX_AUDIO:
+        b64 = base64.b64encode(Path(path).read_bytes()).decode()
+        return do_transcribe(b64, mime, "auto", 0)
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("Audio file ကြီးနေပါတယ်။ တိုတဲ့ video (၁၀ မိနစ်အောက်) ပို့ပေးပါ။")
+    segments, offset = [], 0
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(["ffmpeg", "-y", "-i", path, "-vn", "-ac", "1", "-ar", "16000",
+                        "-f", "segment", "-segment_time", "600",
+                        os.path.join(td, "chunk%03d.m4a")],
+                       check=True, capture_output=True, timeout=300)
+        for name in sorted(os.listdir(td)):
+            chunk = os.path.join(td, name)
+            b64 = base64.b64encode(Path(chunk).read_bytes()).decode()
+            segments += do_transcribe(b64, "audio/aac", "auto", offset)
+            offset += 600
+    return segments
+
+
+def process_telegram(chat_id, url):
+    try:
+        tg_send(chat_id, "⏳ Link လက်ခံရရှိပြီ။ Audio ထုတ်နေပါတယ်…")
+        with tempfile.TemporaryDirectory() as td:
+            path, title = download_audio(url, td)
+            tg_send(chat_id, "🎧 စာတန်းထုတ်နေပါတယ်…")
+            segments = transcribe_file(path)
+        if not segments:
+            tg_send(chat_id, "❌ စကားပြောသံ မတွေ့ပါ။ တခြား video စမ်းကြည့်ပါ။")
+            return
+        tg_send(chat_id, f"✍️ စာကြောင်း {len(segments)} ကြောင်း ရပြီ။ မြန်မာဘာသာ ပြန်နေပါတယ်…")
+        texts = [s["text"] for s in segments]
+        translated = []
+        for i in range(0, len(texts), 12):
+            batch = texts[i:i + 12]
+            context = texts[max(0, i - 4):i]
+            out = do_translate(batch, context)
+            if out is None:
+                raise RuntimeError("Server မှာ API key မထည့်ရသေးပါ")
+            translated += out
+        safe = re.sub(r"[^A-Za-z0-9_-]+", "_", title)[:40].strip("_") or "video"
+        tg_api("sendDocument", {"chat_id": chat_id, "caption": "📄 မူရင်း SRT"},
+               files={"document": (f"{safe}_original.srt",
+                                   make_srt(segments).encode("utf-8"))})
+        tg_api("sendDocument", {"chat_id": chat_id, "caption": "📄 မြန်မာ SRT"},
+               files={"document": (f"{safe}_myanmar.srt",
+                                   make_srt(segments, translated).encode("utf-8"))})
+        tg_send(chat_id, "✅ ပြီးပါပြီ။ နောက် link ထပ်ပို့နိုင်ပါတယ်။")
+    except RuntimeError as e:
+        tg_send(chat_id, "❌ " + str(e))
+    except Exception as e:
+        tg_send(chat_id, f"❌ မအောင်မြင်ပါ ({type(e).__name__})။ Link မှန်လား စစ်ပြီး ထပ်ပို့ကြည့်ပါ။")
+
+
+def handle_telegram_update(update):
+    msg = update.get("message") or update.get("edited_message") or {}
+    chat_id = (msg.get("chat") or {}).get("id")
+    text = (msg.get("text") or "").strip()
+    if chat_id is None:
+        return
+    if text.startswith("/start") or text.startswith("/help"):
+        tg_send(chat_id, "မင်္ဂလာပါ 🙏 MediaHubMM Bot ပါ။\n\n"
+                "TikTok / YouTube link ပို့ပေးပါ။\n"
+                "မူရင်း SRT နဲ့ မြန်မာဘာသာပြန် SRT ဖိုင် ၂ ဖိုင် ပြန်ပို့ပေးပါမယ်။\n"
+                "(Video ၂၀ မိနစ်အောက် ဖြစ်ရပါမယ်)")
+        return
+    m = URL_RE.search(text)
+    if not m:
+        tg_send(chat_id, "TikTok / YouTube link ပို့ပေးပါ။ ဥပမာ https://vt.tiktok.com/…")
+        return
+    threading.Thread(target=process_telegram, args=(chat_id, m.group(0)),
+                     daemon=True).start()
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_body(self, status, content_type, body):
         self.send_response(status)
@@ -198,7 +362,8 @@ class Handler(BaseHTTPRequestHandler):
             provider = translate_provider()
             self.send_json(200, {"ok": True, "translate": provider != "none",
                 "provider": provider,
-                "transcribe": bool(os.environ.get("GEMINI_API_KEY"))})
+                "transcribe": bool(os.environ.get("GEMINI_API_KEY")),
+                "telegram": bool(os.environ.get("TELEGRAM_BOT_TOKEN"))})
         elif urlparse(self.path).path in ("/", "/index.html"):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -211,6 +376,25 @@ class Handler(BaseHTTPRequestHandler):
             self.send_body(404, "text/plain", b"Not found")
 
     def do_POST(self):
+        if urlparse(self.path).path == "/api/telegram/webhook":
+            if not os.environ.get("TELEGRAM_BOT_TOKEN"):
+                self.send_json(503, {"error": "telegram bot not configured"})
+                return
+            secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET")
+            if secret and self.headers.get("X-Telegram-Bot-Api-Secret-Token") != secret:
+                self.send_json(403, {"error": "bad secret"})
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                update = json.loads(self.rfile.read(size)) if 0 < size <= 1_000_000 else {}
+            except Exception:
+                update = {}
+            try:
+                handle_telegram_update(update)
+            except Exception:
+                pass
+            self.send_json(200, {"ok": True})
+            return
         if urlparse(self.path).path == "/api/transcribe":
             try:
                 size = int(self.headers.get("Content-Length", "0"))

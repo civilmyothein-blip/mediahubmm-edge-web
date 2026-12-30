@@ -47,7 +47,7 @@ def do_translate(items, context):
     provider = translate_provider()
     if provider == "gemini":
         models = [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
-                  "gemini-flash-latest", "gemini-2.0-flash", "gemini-1.5-flash"]
+                  "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"]
         data = None
         for model in dict.fromkeys(models):
             try:
@@ -104,7 +104,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body(204, "text/plain", b"")
 
     def do_GET(self):
-        if urlparse(self.path).path == "/api/health":
+        if urlparse(self.path).path == "/api/models":
+            if not os.environ.get("GEMINI_API_KEY"):
+                self.send_json(503, {"error": "no gemini key"}); return
+            try:
+                req = urllib.request.Request(
+                    "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+                    headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    data = json.loads(resp.read().decode())
+                names = [m.get("name", "") for m in data.get("models", [])
+                         if "generateContent" in (m.get("supportedGenerationMethods") or [])]
+                self.send_json(200, {"models": names})
+            except Exception as e:
+                code = getattr(e, "code", type(e).__name__)
+                self.send_json(502, {"error": f"models error ({code})"})
+        elif urlparse(self.path).path == "/api/health":
             provider = translate_provider()
             self.send_json(200, {"ok": True, "translate": provider != "none",
                 "provider": provider})

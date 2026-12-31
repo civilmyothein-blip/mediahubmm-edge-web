@@ -364,6 +364,32 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": provider,
                 "transcribe": bool(os.environ.get("GEMINI_API_KEY")),
                 "telegram": bool(os.environ.get("TELEGRAM_BOT_TOKEN"))})
+        elif urlparse(self.path).path == "/api/telegram/setup":
+            token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+            if not token:
+                self.send_json(503, {"error": "telegram bot not configured"})
+            else:
+                try:
+                    payload = {"url": "https://mediahubmm-edge-web.onrender.com/api/telegram/webhook"}
+                    secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
+                    if secret:
+                        payload["secret_token"] = secret
+                    req = urllib.request.Request(
+                        f"https://api.telegram.org/bot{token}/setWebhook",
+                        data=json.dumps(payload).encode(),
+                        headers={"Content-Type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        result = json.loads(r.read())
+                    me = {}
+                    try:
+                        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/getMe", timeout=30) as r:
+                            me = json.loads(r.read()).get("result", {})
+                    except Exception:
+                        pass
+                    self.send_json(200, {"ok": bool(result.get("ok")),
+                        "bot": me.get("username"), "description": result.get("description")})
+                except Exception as e:
+                    self.send_json(502, {"error": f"setup error ({type(e).__name__})"})
         elif urlparse(self.path).path in ("/", "/index.html"):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
